@@ -4,3 +4,4 @@ target/
 /target-png/
 !/data/icons/**/*.png
 /target-linux/
+forzac.bat
