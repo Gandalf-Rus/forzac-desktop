@@ -744,6 +744,26 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("reading", "за чтением"),
     ("not read", "не читали"),
     ("What you finish will appear here", "Здесь появится то, что вы прочитаете"),
+    // Text-to-speech (`tts`)
+    ("Read aloud", "Читать вслух"),
+    ("Read from here", "Читать отсюда"),
+    ("Pause", "Пауза"),
+    ("Resume", "Продолжить"),
+    ("Stop", "Остановить"),
+    ("Previous sentence", "Предыдущее предложение"),
+    ("Next sentence", "Следующее предложение"),
+    ("Playback speed", "Скорость чтения"),
+    ("Table", "Таблица"),
+    ("Code", "Код"),
+    ("Formula", "Формула"),
+    ("Image", "Иллюстрация"),
+    ("Russian voice", "Русский голос"),
+    ("English voice", "Английский голос"),
+    ("Download {voice} (~{mb} MB)?", "Скачать «{voice}» (~{mb}\u{a0}МБ)?"),
+    ("Downloading {voice}…", "Скачивание: {voice}…"),
+    ("{voice} ready · Press r", "{voice} готов · Нажмите r"),
+    ("No voice available for this book's language.", "Для языка этой книги пока нет голоса."),
+    ("Couldn't download voice pack.", "Не\u{a0}удалось скачать голосовой пакет."),
 ];
 
 /// English "other" form → Russian one, few, many.

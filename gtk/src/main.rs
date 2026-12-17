@@ -32,6 +32,7 @@ mod panels;
 mod pdf;
 mod settings_sheet;
 mod stats;
+mod tts;
 mod viewer;
 
 use std::cell::{Cell, RefCell};
@@ -566,9 +567,59 @@ fn open_window(app: &gtk::Application, path: &Path, options: &Options, store: &S
     view.add_controller(keys);
     let m = menu.clone();
     view.connect_middle(move || m.open());
+    type LogTick = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+    let log_tick: LogTick = Rc::default();
+    let tts_ctrl = {
+        let (v, save, lt) = (view.downgrade(), save_style.clone(), log_tick.clone());
+        tts::TtsController::new(
+            &window,
+            &overlay,
+            &view,
+            menu.clone(),
+            view.settings().tts_speed,
+            move |speed_index| {
+                if let Some(v) = v.upgrade() {
+                    v.set_tts_speed(speed_index);
+                    save();
+                }
+            },
+            move || {
+                if let Some(f) = lt.borrow().as_ref() {
+                    f();
+                }
+            },
+        )
+    };
     {
-        let (window, app, options, store, contents, settings) =
-            (window.downgrade(), app.downgrade(), options.clone(), store.clone(), open_contents.clone(), open_settings.clone());
+        let t = tts_ctrl.clone();
+        view.connect_read_from_here(move |at| t.start_at(at));
+    }
+    {
+        let (t, v) = (tts_ctrl.clone(), view.downgrade());
+        view.connect_moved(move || {
+            if let Some(v) = v.upgrade() {
+                t.on_manual_move(v.locator());
+            }
+        });
+    }
+    {
+        let t = tts_ctrl.clone();
+        window.connect_close_request(move |_| {
+            t.shutdown();
+            glib::Propagation::Proceed
+        });
+    }
+    {
+        let (window, app, options, store, contents, settings, tts) = (
+            window.downgrade(),
+            app.downgrade(),
+            options.clone(),
+            store.clone(),
+            open_contents.clone(),
+            open_settings.clone(),
+            tts_ctrl.clone(),
+        );
+        let (t1, t2, t3, t4, t5, t6) = (tts.clone(), tts.clone(), tts.clone(), tts.clone(), tts.clone(), tts);
         menu.set_actions(menu::Actions {
             // The window closes (saving the position), and the library shows or comes forward.
             back: Box::new(move || {
@@ -579,6 +630,14 @@ fn open_window(app: &gtk::Application, path: &Path, options: &Options, store: &S
                     library_window(&app, &options, &store, |_| {});
                 }
             }),
+            tts: Box::new(move || t1.toggle()),
+            tts_prev: Box::new(move || t2.step_sentence(-1)),
+            tts_next: Box::new(move || t3.step_sentence(1)),
+            tts_speed: Box::new(move || t4.cycle_speed()),
+            tts_stop: Box::new(move || {
+                t5.stop();
+            }),
+            tts_cancel_download: Box::new(move || t6.cancel_download()),
             contents: Box::new(move || contents(panels::Tab::Contents)),
             settings: Box::new(move || settings()),
         });
@@ -616,7 +675,14 @@ fn open_window(app: &gtk::Application, path: &Path, options: &Options, store: &S
     view.add_controller(shortcuts(
         &view,
         &help,
-        PanelKeys { contents: open_contents, settings: open_settings, search: open_search, close: close_panels, menu: menu.clone() },
+        PanelKeys {
+            contents: open_contents,
+            settings: open_settings,
+            search: open_search,
+            close: close_panels,
+            menu: menu.clone(),
+            tts: tts_ctrl.clone(),
+        },
         &window,
         save_style,
     ));
@@ -702,7 +768,8 @@ fn open_window(app: &gtk::Application, path: &Path, options: &Options, store: &S
                 v.set_highlights(quotes);
             })
         };
-        remember_position(&view, &window, path, store, refresh);
+        let on_log_event = remember_position(&view, &window, path, store, refresh);
+        *log_tick.borrow_mut() = Some(Rc::new(move || on_log_event(log::Event::Active)));
         remember_size(&window, store, "window-book");
         library::cache_cover(&view.book());
         keep_awake(app, &window);
@@ -825,7 +892,8 @@ fn keep_awake(app: &gtk::Application, window: &gtk::ApplicationWindow) {
                 return;
             }
             if cookie.get().is_none() {
-                cookie.set(Some(app.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some(tr("Reading a book")))));
+                let c = app.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some(tr("Reading a book")));
+                cookie.set((c > 0).then_some(c));
             }
             if let Some(id) = timer.borrow_mut().take() {
                 id.remove();
@@ -936,7 +1004,13 @@ fn save_window_png(window: &gtk::ApplicationWindow, path: &std::path::Path) {
 /// Saves the reading position when the book opens, `SAVE_DELAY` after the last move and when the window closes; with
 /// it, the reading log (`reading-log`): the reader's keys, clicks, scrolls, moves and jumps are counted, and appended
 /// at most once a minute with the delayed save and always when the window is left or closed.
-fn remember_position(view: &PageView, window: &gtk::ApplicationWindow, path: &Path, store: &SharedStore, refresh: Rc<dyn Fn()>) {
+fn remember_position(
+    view: &PageView,
+    window: &gtk::ApplicationWindow,
+    path: &Path,
+    store: &SharedStore,
+    refresh: Rc<dyn Fn()>,
+) -> Rc<dyn Fn(log::Event)> {
     let reading = Rc::new(RefCell::new(log::Reading::new(now_ms())));
     let event: Rc<dyn Fn(log::Event)> = {
         let (view, reading) = (view.downgrade(), reading.clone());
@@ -1079,6 +1153,7 @@ fn remember_position(view: &PageView, window: &gtk::ApplicationWindow, path: &Pa
     if let Err(e) = log::opened(&store.borrow(), &view.book().id, now_ms()) {
         eprintln!("cannot write the reading log: {e}");
     }
+    event
 }
 
 /// Now in milliseconds since the Unix epoch, and the local time zone's offset east of UTC in seconds (`reading-log`).
@@ -1187,6 +1262,7 @@ struct PanelKeys {
     search: Rc<dyn Fn()>,
     close: Rc<dyn Fn() -> bool>,
     menu: Rc<menu::Menu>,
+    tts: Rc<tts::TtsController>,
 }
 
 fn shortcuts(
@@ -1196,7 +1272,7 @@ fn shortcuts(
     window: &gtk::ApplicationWindow,
     save_style: Rc<dyn Fn()>,
 ) -> gtk::ShortcutController {
-    let PanelKeys { contents: open_contents, settings: open_settings, search: open_search, close: close_panels, menu } = panels;
+    let PanelKeys { contents: open_contents, settings: open_settings, search: open_search, close: close_panels, menu, tts } = panels;
     let controller = gtk::ShortcutController::new();
     let add = |trigger: &str, f: Box<dyn Fn()>| {
         let action = gtk::CallbackAction::new(move |_, _| {
@@ -1306,14 +1382,24 @@ fn shortcuts(
             save();
         }),
     );
+    let t = tts.clone();
+    add("r", Box::new(move || t.toggle()));
+    let t = tts.clone();
+    add("comma", Box::new(move || t.step_sentence(-1)));
+    let t = tts.clone();
+    add("period", Box::new(move || t.step_sentence(1)));
+    let t = tts.clone();
+    add("less|<Shift>comma", Box::new(move || t.step_speed(-1)));
+    let t = tts.clone();
+    add("greater|<Shift>period", Box::new(move || t.step_speed(1)));
     let h = help.clone();
     add("question", Box::new(move || h.show()));
-    let v = view.clone();
+    let (v, t) = (view.clone(), tts);
     add(
         "Escape",
         Box::new(move || {
-            // A panel, else the focused marker or link, else the match highlight (the help takes its own keys).
-            if !close_panels() && !v.unfocus() {
+            // A panel, else TTS playback, else the focused marker or link, else the match highlight.
+            if !close_panels() && !t.stop() && !v.unfocus() {
                 v.clear_match();
             }
         }),

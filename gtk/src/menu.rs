@@ -9,11 +9,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use forzac_core::i18n::{fill, tr};
+use forzac_core::tts::PlaybackState;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
 
 use crate::icons::{self, Icon};
 use crate::page_view::{PageView, THEMES, rgba};
+use crate::tts::UiState;
 
 /// How long the bars take to fade out (the CSS transition), after which they are hidden.
 const CLOSE: Duration = Duration::from_millis(150);
@@ -25,6 +27,12 @@ const SIDE: i32 = 20;
 /// What the menu's buttons do, given by the window.
 pub struct Actions {
     pub back: Box<dyn Fn()>,
+    pub tts: Box<dyn Fn()>,
+    pub tts_prev: Box<dyn Fn()>,
+    pub tts_next: Box<dyn Fn()>,
+    pub tts_speed: Box<dyn Fn()>,
+    pub tts_stop: Box<dyn Fn()>,
+    pub tts_cancel_download: Box<dyn Fn()>,
     pub contents: Box<dyn Fn()>,
     pub settings: Box<dyn Fn()>,
 }
@@ -35,6 +43,11 @@ pub struct Menu {
     content: gtk::Box,
     section: gtk::Label,
     book: gtk::Label,
+    tts_row: gtk::Box,
+    tts_toggle: gtk::Button,
+    tts_speed: gtk::Button,
+    tts_dl_row: gtk::Box,
+    tts_dl_label: gtk::Label,
     slider: Slider,
     page: gtk::Label,
     hint: gtk::Label,
@@ -87,18 +100,55 @@ impl Menu {
         let book = label(&["bar-book", "muted"]);
         titles.append(&section);
         titles.append(&book);
+        let tts_btn = icon_button(icons::HEADPHONES, tr("Read aloud"));
         let contents = icon_button(icons::LIST, tr("Contents"));
         top.append(&back);
         top.append(&titles);
+        top.append(&tts_btn);
         top.append(&contents);
 
-        // The bottom bar: the slider, then the page and the hint beside "Aa".
+        // The bottom bar: optional TTS player / download row, then the slider, then the page and the hint beside "Aa".
         let bottom = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bottom.add_css_class("forzac-panel");
         bottom.add_css_class("reader-bar");
         bottom.add_css_class("bar-bottom");
         bottom.set_valign(gtk::Align::End);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+
+        // Compact TTS player row directly above the slider (visible only while Playing or Paused).
+        let tts_row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        tts_row.set_visible(false);
+        let tts_prev = icon_button(icons::SKIP_BACK, tr("Previous sentence"));
+        let tts_toggle = icon_button(icons::PAUSE, tr("Pause"));
+        let tts_next = icon_button(icons::SKIP_FORWARD, tr("Next sentence"));
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        let tts_speed = gtk::Button::with_label("1.0×");
+        tts_speed.add_css_class("bar-pill");
+        tts_speed.set_tooltip_text(Some(tr("Playback speed")));
+        tts_speed.set_focusable(false);
+        tts_speed.set_valign(gtk::Align::Center);
+        let tts_stop = icon_button(icons::X, tr("Stop"));
+        tts_row.append(&tts_prev);
+        tts_row.append(&tts_toggle);
+        tts_row.append(&tts_next);
+        tts_row.append(&spacer);
+        tts_row.append(&tts_speed);
+        tts_row.append(&tts_stop);
+
+        // Background voice-pack download row (visible only while downloading).
+        let tts_dl_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        tts_dl_row.set_visible(false);
+        let tts_dl_label = label(&["bar-hint", "muted"]);
+        tts_dl_label.set_xalign(0.0);
+        tts_dl_label.set_hexpand(true);
+        let tts_dl_cancel = gtk::Button::with_label(tr("Cancel"));
+        tts_dl_cancel.add_css_class("bar-pill");
+        tts_dl_cancel.set_focusable(false);
+        tts_dl_cancel.set_valign(gtk::Align::Center);
+        tts_dl_row.append(&tts_dl_label);
+        tts_dl_row.append(&tts_dl_cancel);
+
         let slider = Slider::new();
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let info = gtk::Box::new(gtk::Orientation::Vertical, 3);
@@ -120,6 +170,8 @@ impl Menu {
         aa.set_valign(gtk::Align::Center);
         row.append(&info);
         row.append(&aa);
+        content.append(&tts_row);
+        content.append(&tts_dl_row);
         content.append(&slider);
         content.append(&row);
         bottom.append(&content);
@@ -134,6 +186,11 @@ impl Menu {
             content,
             section,
             book,
+            tts_row,
+            tts_toggle: tts_toggle.clone(),
+            tts_speed: tts_speed.clone(),
+            tts_dl_row,
+            tts_dl_label,
             slider,
             page,
             hint,
@@ -155,6 +212,23 @@ impl Menu {
             }
         };
         back.connect_clicked(act(|a| (a.back)()));
+        {
+            let m = Rc::downgrade(&menu);
+            tts_btn.connect_clicked(move |_| {
+                if let Some(m) = m.upgrade() {
+                    m.close();
+                    if let Some(actions) = m.actions.borrow().as_ref() {
+                        (actions.tts)();
+                    }
+                }
+            });
+        }
+        tts_prev.connect_clicked(act(|a| (a.tts_prev)()));
+        tts_toggle.connect_clicked(act(|a| (a.tts)()));
+        tts_next.connect_clicked(act(|a| (a.tts_next)()));
+        tts_speed.connect_clicked(act(|a| (a.tts_speed)()));
+        tts_stop.connect_clicked(act(|a| (a.tts_stop)()));
+        tts_dl_cancel.connect_clicked(act(|a| (a.tts_cancel_download)()));
         contents.connect_clicked(act(|a| (a.contents)()));
         aa.connect_clicked(act(|a| (a.settings)()));
 
@@ -192,6 +266,25 @@ impl Menu {
 
     pub fn set_actions(&self, actions: Actions) {
         *self.actions.borrow_mut() = Some(actions);
+    }
+
+    pub fn set_tts_state(&self, ui: UiState) {
+        let active = ui.state != PlaybackState::Stopped;
+        self.tts_row.set_visible(active);
+        self.tts_dl_row.set_visible(ui.downloading);
+        if ui.state == PlaybackState::Playing {
+            self.tts_toggle.set_child(Some(&Icon::new(icons::PAUSE, 24)));
+            self.tts_toggle.set_tooltip_text(Some(tr("Pause")));
+        } else {
+            self.tts_toggle.set_child(Some(&Icon::new(icons::PLAY, 24)));
+            self.tts_toggle.set_tooltip_text(Some(tr("Resume")));
+        }
+        const LABELS: [&str; 5] = ["0.8×", "1.0×", "1.25×", "1.5×", "2.0×"];
+        self.tts_speed.set_label(LABELS[ui.speed_index.min(LABELS.len() - 1)]);
+    }
+
+    pub fn set_tts_download_label(&self, text: &str) {
+        self.tts_dl_label.set_text(text);
     }
 
     pub fn is_open(&self) -> bool {

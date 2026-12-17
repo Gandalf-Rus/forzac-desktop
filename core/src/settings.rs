@@ -15,6 +15,9 @@ const DARK: usize = 2;
 /// Text sizes in logical pixels: steps, not a slider. A computer's and a tablet's.
 pub const TEXT_SIZES: [f32; 7] = [16.0, 18.0, 20.0, 22.0, 24.0, 27.0, 30.0];
 pub const DEFAULT_SIZE: usize = 2;
+/// Playback speed presets for text-to-speech (`tts`): steps, not a slider.
+pub const TTS_SPEEDS: [f32; 5] = [0.8, 1.0, 1.25, 1.5, 2.0];
+pub const DEFAULT_TTS_SPEED: usize = 1;
 /// A phone's text sizes, Android's (sp there, points on an iPhone): a phone is read closer to the eyes.
 pub const PHONE_TEXT_SIZES: [f32; 7] = [15.0, 16.0, 17.0, 18.0, 20.0, 22.0, 24.0];
 pub const PHONE_DEFAULT_SIZE: usize = 3;
@@ -189,6 +192,8 @@ pub struct Settings {
     pub align: Align,
     pub margins: Margins,
     pub turning: Turning,
+    /// An index in `TTS_SPEEDS`.
+    pub tts_speed: usize,
 }
 
 impl Default for Settings {
@@ -202,6 +207,7 @@ impl Default for Settings {
             align: Align::default(),
             margins: Margins::default(),
             turning: Turning::default(),
+            tts_speed: DEFAULT_TTS_SPEED,
         }
     }
 }
@@ -235,6 +241,7 @@ impl Settings {
             align: find(&Align::ALL, store.setting("align"), Align::key).unwrap_or(d.align),
             margins: find(&Margins::ALL, store.setting("margins"), Margins::key).unwrap_or(d.margins),
             turning: find(&Turning::ALL, store.setting("turning"), Turning::key).unwrap_or(d.turning),
+            tts_speed: store.setting("tts-speed").and_then(|s| TTS_SPEEDS.iter().position(|v| v.to_string() == s)).unwrap_or(d.tts_speed),
         }
     }
 
@@ -247,6 +254,7 @@ impl Settings {
             ("align", self.align.key().to_owned()),
             ("margins", self.margins.key().to_owned()),
             ("turning", self.turning.key().to_owned()),
+            ("tts-speed", self.tts_speed().to_string()),
         ];
         if let Some(t) = self.theme {
             values.push(("theme", THEMES[t].to_owned()));
@@ -262,6 +270,22 @@ impl Settings {
     pub fn text_size(&self) -> f32 {
         let table = self.sizes.table();
         table[self.size.min(table.len() - 1)]
+    }
+
+    /// Text-to-speech playback speed multiplier (`TTS_SPEEDS`).
+    pub fn tts_speed(&self) -> f32 {
+        TTS_SPEEDS[self.tts_speed.min(TTS_SPEEDS.len() - 1)]
+    }
+
+    /// Steps the TTS playback speed preset by `delta`, stopping at the ends.
+    pub fn step_tts_speed(&mut self, delta: i32) {
+        self.tts_speed = (self.tts_speed as i32 + delta).clamp(0, TTS_SPEEDS.len() as i32 - 1) as usize;
+    }
+
+    /// Display label for the current TTS speed preset (e.g. `"1.0×"`, `"1.25×"`).
+    pub fn tts_speed_label(&self) -> &'static str {
+        const LABELS: [&str; 5] = ["0.8×", "1.0×", "1.25×", "1.5×", "2.0×"];
+        LABELS[self.tts_speed.min(LABELS.len() - 1)]
     }
 
     /// Whether a window of `width` × `height` logical pixels shows two pages side by side: pages, not "Scroll", wider than tall,

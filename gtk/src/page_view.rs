@@ -215,6 +215,8 @@ type OnBookmarks = Box<dyn Fn(&[Locator])>;
 
 /// Saves the highlights after they change.
 type OnHighlights = Box<dyn Fn(&[(Locator, Locator)])>;
+/// Starts text-to-speech from the selected locator.
+type OnReadFromHere = Box<dyn Fn(Locator)>;
 
 /// Runs once, after the first frame with a page is presented.
 type FirstFrame = Box<dyn FnOnce(&PageView)>;
@@ -312,6 +314,8 @@ pub struct State {
     ribbon: Option<Ribbon>,
     /// The selection, its bar and the highlights.
     text: selection::Texts,
+    /// Active TTS spoken sentence (`(start, end, paused)`), drawn softly over the page.
+    pub(super) tts_highlight: Option<(Locator, Locator, bool)>,
     turn: Option<Turn>,
     mode: Mode,
     /// "Scroll": the column's offset, tiles and movement.
@@ -333,7 +337,9 @@ mod imp {
         pub refresh: std::cell::Cell<i64>,
         pub on_first_frame: RefCell<Option<FirstFrame>>,
         /// Called when the reading position changes.
-        pub on_moved: RefCell<Option<Box<dyn Fn()>>>,
+        pub on_moved: RefCell<Vec<Box<dyn Fn()>>>,
+        /// Called when the reader picks "Read from here" in the selection bar.
+        pub on_read_from_here: RefCell<Option<OnReadFromHere>>,
         /// Called to open a note or an external link.
         pub on_open: RefCell<Option<OnOpen>>,
         /// Called with the bookmarks after they change (to save them).
@@ -443,6 +449,7 @@ impl PageView {
             bookmarks: Vec::new(),
             ribbon: None,
             text: Default::default(),
+            tts_highlight: None,
             turn: None,
             mode: Mode::Slide,
             column: scroll::Column::default(),
@@ -1023,9 +1030,38 @@ impl PageView {
         self.with(|s| s.typesetter.as_ref().map_or(30.0, |t| t.line_height))
     }
 
-    /// Calls `f` whenever the reading position changes (to save it).
+    /// Calls `f` whenever the reading position changes (to save it or update TTS).
     pub fn connect_moved(&self, f: impl Fn() + 'static) {
-        *self.imp().on_moved.borrow_mut() = Some(Box::new(f));
+        self.imp().on_moved.borrow_mut().push(Box::new(f));
+    }
+
+    /// Calls `f` when the reader selects "Read from here" in the text selection bar.
+    pub fn connect_read_from_here(&self, f: impl Fn(Locator) + 'static) {
+        *self.imp().on_read_from_here.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Updates the spoken-sentence highlight (`None` clears it) and queues a redraw.
+    pub fn set_tts_highlight(&self, range: Option<(Locator, Locator, bool)>) {
+        self.with(|s| s.tts_highlight = range);
+        self.queue_draw();
+    }
+
+    /// Updates only the remembered TTS speed preset without re-typesetting the book.
+    pub fn set_tts_speed(&self, speed_index: usize) {
+        self.with(|s| s.settings.tts_speed = speed_index);
+    }
+
+    /// Ensures `at` is visible on screen (turning the page or scrolling if it left the visible words) without adding a
+    /// jump to the `← Back` stack.
+    pub fn show_tts_locator(&self, at: Locator) {
+        let h = WidgetExt::height(self) as f32;
+        let visible = self.with(|s| {
+            let words = Self::shown_words(s, h);
+            words.iter().any(|w| at >= w.start && at <= w.end)
+        });
+        if !visible {
+            self.show(at);
+        }
     }
 
     /// How long since the page last changed (since the view was created, if it has not).
@@ -1035,7 +1071,7 @@ impl PageView {
 
     fn moved(&self) {
         self.imp().last_move.set(Some(std::time::Instant::now()));
-        if let Some(f) = self.imp().on_moved.borrow().as_ref() {
+        for f in self.imp().on_moved.borrow().iter() {
             f();
         }
     }

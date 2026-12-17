@@ -157,3 +157,29 @@ fn a_remembered_size_does_not_jump_on_the_other_scale() {
     assert_eq!(Settings::load_with(&store, Sizes::Phone), s);
     assert_eq!(store.setting("text-size"), Some("17"));
 }
+
+#[test]
+fn tts_speed_round_trips_and_clamps() {
+    let mut store = store();
+    let mut s = Settings::default();
+    assert_eq!(s.tts_speed(), 1.0);
+    assert_eq!(s.tts_speed_label(), "1.0×");
+
+    s.step_tts_speed(1);
+    assert_eq!(s.tts_speed(), 1.25);
+    assert_eq!(s.tts_speed_label(), "1.25×");
+    s.save(&mut store).unwrap();
+    assert_eq!(Settings::load(&store).tts_speed(), 1.25);
+
+    for _ in 0..10 {
+        s.step_tts_speed(1);
+    }
+    assert_eq!(s.tts_speed(), 2.0);
+    for _ in 0..10 {
+        s.step_tts_speed(-1);
+    }
+    assert_eq!(s.tts_speed(), 0.8);
+
+    store.set_setting("tts-speed", "9.5").unwrap();
+    assert_eq!(Settings::load(&store).tts_speed(), 1.0, "unknown speed falls back to default");
+}

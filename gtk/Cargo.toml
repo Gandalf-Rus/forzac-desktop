@@ -10,9 +10,10 @@ name = "forzac"
 path = "src/main.rs"
 
 [dependencies]
-forzac-core = { path = "../core" }
+forzac-core = { path = "../core", features = ["tts-onnx"] }
 libc = "0.2"
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_14"] }
 pango = { version = "0.22.9", features = ["v1_42"] }
 pangocairo = "0.22.9"
 pdfium-render = { version = "0.9.4", default-features = false, features = ["pdfium_latest"] }
+rodio = { version = "0.20", default-features = false }

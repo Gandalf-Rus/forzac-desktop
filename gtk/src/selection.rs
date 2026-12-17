@@ -56,6 +56,7 @@ pub(super) enum Bar {
 pub(super) enum Action {
     Highlight,
     Copy,
+    ReadFromHere,
     Delete,
 }
 
@@ -659,6 +660,11 @@ impl PageView {
         let Some(range) = range else { return };
         match action {
             Action::Copy => self.copy(&self.text_of(range)),
+            Action::ReadFromHere => {
+                if let Some(f) = self.imp().on_read_from_here.borrow().as_ref() {
+                    f(range.0);
+                }
+            }
             Action::Highlight => {
                 self.with(|s| {
                     if !s.text.highlights.contains(&range) {
@@ -741,9 +747,18 @@ impl PageView {
         }
     }
 
-    /// The selection over the page: bands in the ink at 14 %, the handles, the keyboard's cursor.
+    /// The selection over the page: bands in the ink at 14 %, the handles, the keyboard's cursor,
+    /// plus the soft translucent TTS spoken-sentence highlight when active.
     pub(super) fn draw_selection(&self, s: &mut State, snapshot: &gtk::Snapshot, h: f32) {
         Self::resolve_pending(s, h);
+        if let Some((from, to, paused)) = s.tts_highlight {
+            let rects = Self::shown_rects(s, h, from, to);
+            if !rects.is_empty() {
+                let mut tint = rgba(THEMES[s.theme].link);
+                tint.set_alpha(if paused { 0.08 } else { 0.15 });
+                draw_bands(snapshot, &rects, &tint, 0.0, 1.0);
+            }
+        }
         let Some(sel) = s.text.selection else { return };
         let link = rgba(THEMES[s.theme].link);
         if let Some((from, to)) = sel.range() {
@@ -792,7 +807,9 @@ impl PageView {
             })?;
             let since = *s.text.bar_since.get_or_insert(now);
             let items: Vec<(&str, Action)> = match bar {
-                Bar::Selection => vec![(tr("Highlight"), Action::Highlight), (tr("Copy"), Action::Copy)],
+                Bar::Selection => {
+                    vec![(tr("Highlight"), Action::Highlight), (tr("Copy"), Action::Copy), (tr("Read from here"), Action::ReadFromHere)]
+                }
                 Bar::Highlight(_) => vec![(tr("Delete"), Action::Delete), (tr("Copy"), Action::Copy)],
             };
             Some((bounds, items, THEMES[s.theme], ((now - since) as f32 / BAR_FADE as f32).clamp(0.0, 1.0)))

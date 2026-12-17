@@ -162,6 +162,7 @@ impl From<ForzacSettings> for Settings {
             align: pick(&Align::ALL, s.align),
             margins: pick(&Margins::ALL, s.margins),
             turning: pick(&Turning::ALL, s.turning),
+            tts_speed: crate::settings::DEFAULT_TTS_SPEED,
         }
     }
 }

@@ -85,6 +85,9 @@ impl Theme {
              .bar-top {{ box-shadow: inset 0 -1px {line}; }}
              .bar-bottom {{ box-shadow: inset 0 1px {line}; }}
              .forzac-panel button.bar-aa {{ border: 1px solid {line}; }}
+             .forzac-panel button.bar-pill {{ border: 1px solid {line}; }}
+             button.tts-pill {{ background-color: {sheet}; color: {ink}; border: 1px solid {line}; box-shadow: 0 4px 16px alpha(black, 0.16); }}
+             button.tts-pill:hover {{ background-color: mix({sheet}, {ink}, 0.06); }}
              {cards}"
         ));
     }
@@ -157,6 +160,8 @@ const STATIC_CSS: &str = "
     .forzac-panel .bar-book, .forzac-panel .bar-hint { font-size: 12px; }
     .forzac-panel .bar-page { font-size: 14px; font-weight: 500; font-feature-settings: 'tnum'; }
     .forzac-panel button.bar-aa { min-width: 52px; min-height: 44px; border-radius: 22px; font-family: 'PT Serif'; font-size: 18px; }
+    .forzac-panel button.bar-pill { min-height: 36px; padding: 0 14px; border-radius: 18px; font-family: 'Golos Text'; font-size: 13px; font-weight: 500; font-feature-settings: 'tnum'; }
+    button.tts-pill { min-height: 36px; padding: 8px 18px; border-radius: 18px; font-family: 'Golos Text'; font-size: 13px; font-weight: 500; outline: none; }
 ";
 
 /// Where `at` is in the book for a list: its page once the book's pages are counted, else its share in percent.

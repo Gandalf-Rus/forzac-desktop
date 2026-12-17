@@ -9,12 +9,19 @@ license.workspace = true
 # rlib for the GTK shell, staticlib for the macOS shell (C ABI in `ffi.rs`).
 crate-type = ["rlib", "staticlib"]
 
+[features]
+default = []
+# Dynamic ONNX Runtime backends for offline neural TTS (`Silero v5_cis_base` + `Kokoro-82M`).
+tts-onnx = ["dep:ort"]
+
 [dependencies]
 base64 = "0.23.1"
 encoding_rs = "0.8.42"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 harfrust = "0.14.0"
 imagesize = "0.15.0"
 memmap2 = "0.9.11"
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["load-dynamic"], optional = true }
 quick-xml = "0.42.0"
 read-fonts = "0.45"
 resvg = { version = "0.49.0", default-features = false, features = ["raster-images"] }

@@ -28,6 +28,7 @@ pub mod state;
 pub mod stats;
 pub mod sync;
 mod text;
+pub mod tts;
 mod typography;
 pub mod update;
 mod xml;

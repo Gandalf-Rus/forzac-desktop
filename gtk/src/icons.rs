@@ -15,6 +15,12 @@ pub const X: Paths = &["M18 6 6 18", "m6 6 12 12"];
 pub const PLUS: Paths = &["M5 12h14", "M12 5v14"];
 pub const MENU: Paths = &["M4 12h16", "M4 6h16", "M4 18h16"];
 pub const DOWNLOAD: Paths = &["M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5"];
+pub const HEADPHONES: Paths =
+    &["M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"];
+pub const PLAY: Paths = &["M6 3 20 12 6 21 6 3z"];
+pub const PAUSE: Paths = &["M14 4h4v16h-4z", "M6 4h4v16H6z"];
+pub const SKIP_BACK: Paths = &["M19 20 9 12l10-8v16z", "M5 19V5"];
+pub const SKIP_FORWARD: Paths = &["M5 4l10 8-10 8V4z", "M19 5v14"];
 pub const SEARCH: Paths = &["M19 11a8 8 0 1 1-16 0a8 8 0 1 1 16 0", "m21 21-4.3-4.3"];
 pub const ALIGN_JUSTIFY: Paths = &["M3 6h18", "M3 12h18", "M3 18h18"];
 pub const ALIGN_LEFT: Paths = &["M3 6h18", "M3 12h12", "M3 18h15"];
